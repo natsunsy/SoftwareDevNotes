@@ -87,6 +87,9 @@ volta install pnpm
 
 # Inicializar un proyecto npm/pnpm vacío
 pnpm init
+
+# Siguiendo GitFlow, creamos una rama para nuestra primera característica (el API CRUD)
+git checkout -b feature/api-crud
 ```
 
 ### 2.2 Backend Nivel 1: Servidor Nativo (Sin Framework ni Base de Datos)
@@ -171,14 +174,29 @@ server.listen(3000, () => {
 });
 ```
 
-### 2.3 Postman: Validación del Servidor Nativo
-Abra la terminal e inicie servidor mediante el comando `node server.js`. Ya que no tenemos frontend, probaremos los endpoints manualmente. Puede descargar [Postman](https://www.postman.com/downloads/) o usar una extensión de VSCode como Thunder Client.
+### 2.3 Postman y cURL: Validación del Servidor Nativo
+Abra la terminal e inicie servidor mediante el comando `node server.js`. Ya que no tenemos frontend, probaremos los endpoints manualmente. Puede descargar [Postman](https://www.postman.com/downloads/) o usar su terminal con `curl` (es recomendable usar comandos cURL, ya que al copiarlos puede importarlos automáticamente en Postman pegándolos en la opción `Import > Raw text`).
 
-1. **POST** a `http://localhost:3000/api/todos`. En formato Body -> raw -> JSON, envíe: 
-   `{"title": "Mi primera tarea", "description": "Completar la guía", "date": "2024-12-31"}`.
-2. **GET** a `http://localhost:3000/api/todos` para validar que la tarea existe en la lista.
-3. **PUT** a `http://localhost:3000/api/todos/1` con el JSON `{"completed": true}` para marcarla como lista.
-4. **DELETE** a `http://localhost:3000/api/todos/1` para borrarla.
+1. **Crear una tarea (POST)**:
+   ```bash
+   curl -X POST http://localhost:3000/api/todos \
+   -H "Content-Type: application/json" \
+   -d '{"title": "Mi primera tarea", "description": "Completar la guía", "date": "2024-12-31"}'
+   ```
+2. **Listar tareas (GET)**:
+   ```bash
+   curl -X GET http://localhost:3000/api/todos
+   ```
+3. **Actualizar tarea (PUT)** (Asumiendo que recibe el ID autogenerado "1"):
+   ```bash
+   curl -X PUT http://localhost:3000/api/todos/1 \
+   -H "Content-Type: application/json" \
+   -d '{"completed": true}'
+   ```
+4. **Eliminar tarea (DELETE)**:
+   ```bash
+   curl -X DELETE http://localhost:3000/api/todos/1
+   ```
 
 ### 2.4 Backend Nivel 2: Refactorización a Framework (Fastify)
 > [!NOTE]
@@ -368,11 +386,21 @@ node_modules/
 .env
 ```
 
-Suba los progresos integrados en la arquitectura central al repositorio:
+Siguiendo nuestro modelo **GitFlow**, agregaremos los cambios a nuestra rama de funcionalidad, luego la integraremos a *develop* y generaremos nuestro primer pase a la rama *main* (simulando un release) para la producción de este primer subsistema:
+
 ```bash
+# 1. Guardar cambios en la rama de funcionalidad actual
 git add .
-git commit -m "feat: migración a base de datos de mongo cloud y patron service-repository"
+git commit -m "feat: arquitectura service-repository y mongodb"
+
+# 2. Integrar la feature a la rama base (develop)
+git checkout develop
+git merge feature/api-crud
+
+# 3. Empujar develop a internet (opcional pero recomendado)
 git push origin develop
+
+# 4. Generar el lanzamiento a main para su paso a Producción (Render)
 git checkout main
 git merge develop
 git push origin main
@@ -407,6 +435,7 @@ git init
 git branch -M main
 git remote add origin https://github.com/<TU_USUARIO>/todo-frontend.git
 git checkout -b develop
+git checkout -b feature/interfaz-maestro-detalle
 ```
 
 ### 4.2 Interfaz Maestro-Detalle y Lógica de Interacción
@@ -577,27 +606,68 @@ Y visualizando desde `http://localhost:3000` (o el puerto emitido por serve).
 > **El problema del CORS**: Al abrir su página notará algo raro... se encuentra vacía pero su terminal le dice que funciona directo. Si aprieta **F12** y revisa la pestaña **Console**, verá en rojo un gigantesco error indicando la violación general del **CORS Policy**. 
 > Esto significa que su página abierta en Localhost le ha exigido de forma cruzada información hacia el servidor en línea alojado por [Render.com], y el servidor no posee un identificador de permiso aceptando ser consultado de forma universal.
 
-**La corrección universal en API del Backend**:
-Apele a devolverse y trabajar rápidamente en la sub-carpeta o el visual studio asimilado de su backend (`todo-backend`). Allí va a bajar y apagar su terminal. Instale de la librería propia del framework el conector universal libre de problemas:
+**La corrección universal en API del Backend usando un Hotfix**:
+Para reparar este fallo crítico en vivo, abra la carpeta de su backend e inicie la estrategia de subsanación urgente en GitFlow (**hotfix**). Como nuestro error está impidiendo a producción funcionar, la regla establece que la rama `hotfix` debe emerger desde `main`.
+
+```bash
+cd ../todo-backend
+# Crear rama de arreglo urgente desde main
+git checkout main
+git checkout -b hotfix/reparar-cors
+```
+
+Allí instale la librería propia del framework para lidiar con el error limitante de originadores:
 ```bash
 pnpm add @fastify/cors
 ```
 
-Abra el `todo-backend/server.js` habilitando universalmente de forma global su registro de API sin restricciones locales para permitir todas las IPs u orígenes.
+Edite su `todo-backend/server.js` agregando el componente y el registro global:
 ```javascript
 const Fastify = require('fastify');
-const cors = require('@fastify/cors'); // Se incluye la dependencia general
+const cors = require('@fastify/cors'); // Se incluye la dependencia
 const mongoose = require('mongoose');
 
 const fastify = Fastify({ logger: true });
 
-// Validamos el registro para evitar las fallas del frontend bloqueado
+// Validamos el registro para evitar la violación en el frontend
 fastify.register(cors, { origin: '*' });
 
-// Mismo Código restante de conexión Mongo que ya existía (omitido para brevedad) ...
+// Mismo Código de conexión Mongo que ya existía ...
 ```
 
-Suba estos cambios (con `git add` y el combo regular) hasta actualizar a github. Render tardará escasos minutos en notar los cambios, compilar, y reestablecer su nodo con las correcciones web puestas. Regrese a su Frontend local y maravíllese comprobando cómo su listado ha emergido. Realice `commit` de su trabajo frontal concluido en su propio entorno a la web GitHub.
+Consolide su arreglo crítico e intégrelo utilizando pautas tanto hacia `main` (para corregir producción) como a `develop` (para que la rama de desarrollo diaria adopte estas directivas):
+```bash
+git add .
+git commit -m "hotfix: resolución de políticas CORS para consumo público universal"
+
+# Mergear a main para despliegues inminentes
+git checkout main
+git merge hotfix/reparar-cors
+git push origin main
+
+# Mergear a develop para igualar los avances reparatorios
+git checkout develop
+git merge hotfix/reparar-cors
+git push origin develop
+```
+
+Render detectará su subida a `main` y en segundos re-desplegará automáticamente solucionando el bloqueo HTTP. Regrese a su ventana local en Frontend, recargue y maravíllese comprobando cómo por fin cruza los datos.
+
+Con el Backend funcionando íntegro, regrese a la terminal en Frontend y suba sus interfaces a los repositorios, respetando el cierre natural del GitFlow:
+```bash
+cd ../todo-frontend
+git add .
+git commit -m "feat: interfaz maestro detalle asimétrica concluida"
+
+# Integrar feature consolidada a develop
+git checkout develop
+git merge feature/interfaz-maestro-detalle
+
+# Crear publicación a main
+git checkout main
+git merge develop
+git push origin main
+```
 
 ---
 
