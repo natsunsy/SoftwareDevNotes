@@ -17,7 +17,7 @@ El documento está estructurado de manera progresiva bajo la filosofía **Just-i
 Para garantizar que el código se registre cronológicamente y facilitar la colaboración, se debe emplear **GitHub** y aplicar un flujo de trabajo central denominado **GitFlow**.
 
 > [!TIP]
-> Se recomienda acudir a [GitHub](https://github.com/) e instanciar su cuenta utilizando el **correo institucional** para ganar accesos a beneficios de Github Student.
+> Se recomienda ir a [GitHub](https://github.com/) y registrar su cuenta utilizando el **correo institucional** para ganar accesos a los beneficios de Github Student Pack.
 
 ### 1.1 Arquitectura de Ramas (GitFlow)
 GitFlow orienta el trabajo aislando de manera metódica los módulos en progreso del código funcional.
@@ -42,17 +42,25 @@ gitGraph
 - `feature/*`: Múltiples ramas temporales creadas para aislar un avance específico. Terminada la labor, se unen de retorno a `develop`.
 
 ### 1.2 Instalación de la Terminal Local y Git
-Para accionar los comandos base, se requiere una consola moderna de red.
-- **En Windows**: Instalar **Windows Terminal** desde la Microsoft Store, o ejecutar en el PowerShell predeterminado: `winget install Microsoft.WindowsTerminal`
-- **En Linux (Ubuntu)**: Utilizar la aplicación nativa *Terminal*.
+Para accionar los comandos base, se requiere una consola.
+- **En Windows**: Instalar **Windows Terminal** desde la Microsoft Store, o ejecutar en el PowerShell predeterminado: `winget install Microsoft.WindowsTerminal`. Con la terminal habilitada, descargar e instalar **Git** (presionando 'Siguiente' en el wizard estándar) desde [git-scm.com](https://git-scm.com/).
+- **En Linux (Ubuntu)**: Utilizar la aplicación nativa *Terminal*. Por lo general, **Git** ya viene instalado por defecto. Puede revisarlo ejecutando el comando `git --version`. De no contar con ello, proceda con su instalación ejecutando:
+  ```bash
+  sudo apt update
+  sudo apt install git
+  ```
 
-Con la terminal habilitada, descargar e instalar **Git** (presionando 'Siguiente' en el wizard estándar) desde [git-scm.com](https://git-scm.com/).
+#### Configuración Local de Git
+Antes de empezar a trabajar, debe configurar su identidad local de Git. Para que todo su historial quede asociado correctamente a la cuenta de **GitHub** que creó previamente, introduzca de forma obligatoria el mismo nombre de usuario y el mismo correo electrónico registrados. Ejecute en su terminal:
+
+```bash
+git config --global user.name "Su Nombre de Usuario en GitHub"
+git config --global user.email "su_correo_de_github@ejemplo.com"
+```
 
 ---
 
 ## 2. Fase 1: Desarrollo del Backend (Evolución Incremental)
-
-Se construirá el origen de datos y rutinas aislado en un formato exclusivo.
 
 ### 2.1 Repositorio y Entorno (Volta, Node.js y pnpm)
 1. Ir a GitHub, presionar **New Repository**. Nombre: `todo-backend`. Fíjelo público, sin añadir README o archivos adicionales.
@@ -63,12 +71,11 @@ mkdir todo-backend
 cd todo-backend
 git init
 git branch -M main
-# Reemplazar <TU_USUARIO> por la taxonomía de su cuenta en Github
 git remote add origin https://github.com/<TU_USUARIO>/todo-backend.git
 git checkout -b develop
 ```
 
-El computador demanda herramientas para ejecutar código de servidor JavaScript. Instalar el gestor estricto **Volta** para descargar iteraciones de **Node.js** y **pnpm**.
+El computador demanda herramientas para ejecutar código de servidor JavaScript. Instalar el gestor estricto **Volta** para descargar **Node.js** y **pnpm**.
 - **En Windows**: Descargar el archivo desde [volta.sh](https://docs.volta.sh/).
 - **En Linux**: Ejecutar `curl https://get.volta.sh | bash`.
 
