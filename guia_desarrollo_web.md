@@ -7,8 +7,9 @@ El documento está estructurado de manera progresiva bajo la filosofía **Just-i
 ## Índice
 1. Control de Versiones y Modelo GitFlow
 2. Fase 1: Desarrollo del Backend (Evolución Incremental)
-3. Fase 2: Desarrollo Frontend (UI Maestro-Detalle) y Mitigación de CORS
-4. Fase 3: Despliegue a Producción (Render)
+3. Fase 2: Despliegue del Backend
+4. Fase 3: Desarrollo del Frontend y Mitigación de CORS
+5. Fase 4: Despliegue del Frontend
 
 ---
 
@@ -79,7 +80,7 @@ El computador demanda herramientas para ejecutar código de servidor JavaScript.
 - **En Windows**: Descargar el archivo desde [volta.sh](https://docs.volta.sh/).
 - **En Linux**: Ejecutar `curl https://get.volta.sh | bash`.
 
-Cerrar y abrir nuevamente la terminal para leer las variables. Posicionados en `todo-backend/`, descargar los núcleos ejecutando:
+Cerrar y abrir nuevamente la terminal para leer las variables. Posicionados en `todo-backend/`, inicializar el proyecto y descargar los núcleos:
 ```bash
 volta install node
 volta install pnpm
@@ -88,8 +89,8 @@ volta install pnpm
 pnpm init
 ```
 
-### 2.2 Backend Nivel 1: Servidor Nativo (Sin Arquitectura)
-Para comprender qué problemas soluciona un framework, es indispensable construir inicialmente un núcleo monolítico utilizando exclusivamente el módulo puro `http` del ecosistema Node.js.
+### 2.2 Backend Nivel 1: Servidor Nativo (Sin Framework ni Base de Datos)
+Para comprender la dificultad de construir APIs desde cero, crearemos un CRUD completo (Listar, Obtener, Crear, Actualizar y Eliminar) utilizando exclusivamente el módulo `http` nativo de Node.js, almacenando los datos de forma local en la memoria y sin configurar acceso CORS temporalmente.
 
 Crear en la raíz el archivo `server.js`:
 ```javascript
@@ -99,53 +100,96 @@ let todos = [];
 let idCounter = 1;
 
 const server = http.createServer((req, res) => {
-    // Declaración inyectable CORS y preflights base
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    // Solo permitiremos respuestas en formato JSON.
+    // Omitimos intencionalmente las cabeceras CORS para experimentar el problema más adelante.
+    res.setHeader('Content-Type', 'application/json');
 
-    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-
+    // GET /api/todos (Listar todas las tareas)
     if (req.url === '/api/todos' && req.method === 'GET') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200);
         res.end(JSON.stringify(todos));
     } 
+    // POST /api/todos (Crear una nueva tarea)
     else if (req.url === '/api/todos' && req.method === 'POST') {
         let body = '';
         req.on('data', chunk => { body += chunk.toString(); });
         req.on('end', () => {
             const data = JSON.parse(body);
-            data.id = idCounter++;
-            todos.push(data);
-            res.writeHead(201, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify(data));
+            const newTodo = {
+                id: idCounter++,
+                title: data.title,
+                description: data.description || '',
+                date: data.date || '',
+                completed: false
+            };
+            todos.push(newTodo);
+            res.writeHead(201);
+            res.end(JSON.stringify(newTodo));
         });
     }
-    else { res.writeHead(404); res.end('Ruta no encontrada'); }
+    // PUT /api/todos/:id (Actualizar tarea existente usando expresión regular para capturar el ID)
+    else if (req.url.match(/\/api\/todos\/([0-9]+)/) && req.method === 'PUT') {
+        const id = parseInt(req.url.split('/')[3]);
+        let body = '';
+        req.on('data', chunk => { body += chunk.toString(); });
+        req.on('end', () => {
+            const index = todos.findIndex(t => t.id === id);
+            if (index !== -1) {
+                const data = JSON.parse(body);
+                // Actualizamos la tarea combinando la información antigua con la nueva
+                todos[index] = { ...todos[index], ...data, id: id };
+                res.writeHead(200);
+                res.end(JSON.stringify(todos[index]));
+            } else {
+                res.writeHead(404);
+                res.end(JSON.stringify({ error: 'Tarea no encontrada' }));
+            }
+        });
+    }
+    // DELETE /api/todos/:id (Eliminar tarea)
+    else if (req.url.match(/\/api\/todos\/([0-9]+)/) && req.method === 'DELETE') {
+        const id = parseInt(req.url.split('/')[3]);
+        const index = todos.findIndex(t => t.id === id);
+        if (index !== -1) {
+            todos.splice(index, 1);
+            res.writeHead(204);
+            res.end();
+        } else {
+            res.writeHead(404);
+            res.end(JSON.stringify({ error: 'Tarea no encontrada' }));
+        }
+    }
+    // Ruta no encontrada
+    else { 
+        res.writeHead(404); 
+        res.end(JSON.stringify({ error: 'Ruta no encontrada' })); 
+    }
 });
 
 server.listen(3000, () => {
-    console.log('Instancia monolítica activa en http://localhost:3000');
+    console.log('Servidor nativo ejecutándose en http://localhost:3000');
 });
 ```
 
-### 2.3 Postman: Validación de Endpoints
-Arrancar el servidor mediante comando local `node server.js`. Ya que no se ha programado el visual web (Frontend), se validará con un emulador ciego: Installer temporalmente [Postman](https://www.postman.com/downloads/).
+### 2.3 Postman: Validación del Servidor Nativo
+Abra la terminal e inicie servidor mediante el comando `node server.js`. Ya que no tenemos frontend, probaremos los endpoints manualmente. Puede descargar [Postman](https://www.postman.com/downloads/) o usar una extensión de VSCode como Thunder Client.
 
-1. Abrir Postman y seleccionar un método **`POST`** dirigido a `http://localhost:3000/api/todos`.
-2. En la pestaña `Body` y formato `raw`/`JSON`, remitir: `{"title": "Validar código nativo monolítico"}`. Seleccionar `Send`.
-3. Cambiar a método **`GET`** sobre la misma ruta; Postman retornará los registros guardados en la memoria volátil Arrays.
+1. **POST** a `http://localhost:3000/api/todos`. En formato Body -> raw -> JSON, envíe: 
+   `{"title": "Mi primera tarea", "description": "Completar la guía", "date": "2024-12-31"}`.
+2. **GET** a `http://localhost:3000/api/todos` para validar que la tarea existe en la lista.
+3. **PUT** a `http://localhost:3000/api/todos/1` con el JSON `{"completed": true}` para marcarla como lista.
+4. **DELETE** a `http://localhost:3000/api/todos/1` para borrarla.
 
 ### 2.4 Backend Nivel 2: Refactorización a Framework (Fastify)
 > [!NOTE]
-> **Incremento 1:** El código previo padece de "Spaghetti Code". Al anidar rutas y lógicas dentro de un único condicional global que empaqueta datos analizando *Buffers*, su escalamiento resultará complejo. Migraremos a un Web Framework para resolver eficientemente el enrutamiento.
+> **El problema del Nivel 1:** El código nativo nos obliga a hacer validaciones manuales de rutas complejas mediante expresiones regulares (`match`) y procesar la información JSON en partes que van siendo concatenadas a la memoria. Para simplificar radicalmente el CRUD y mejorar la legibilidad, utilizaremos un entorno web más amigable como **Fastify**.
 
-Bajar la ejecución actual (`Ctrl + C`). Instalar en terminal el enrutador **Fastify**:
+Detenga el servidor (`Ctrl + C`) en la terminal e instale el framework:
 ```bash
 pnpm add fastify
 ```
 
-Sobrescribir enteramente `server.js` empleando Fastify (y abstenerse todavía de implementar CORS para ilustrar integraciones posteriores):
+Sobreescriba completamente su `server.js`. Note lo fácil que se vuelven las operaciones del CRUD:
 ```javascript
 const Fastify = require('fastify');
 const fastify = Fastify({ logger: true });
@@ -153,14 +197,43 @@ const fastify = Fastify({ logger: true });
 let todos = [];
 let idCounter = 1;
 
+// GET: Listar
 fastify.get('/api/todos', async (request, reply) => todos);
 
-// El framework soluciona automáticamente transacciones de JSON en lugar de operar sobre data chunk o Buffers
+// POST: Crear
 fastify.post('/api/todos', async (request, reply) => {
-    const data = request.body; 
-    data.id = idCounter++;
-    todos.push(data);
-    reply.code(201).send(data);
+    const { title, description, date } = request.body;
+    const newTodo = {
+        id: idCounter++,
+        title,
+        description: description || '',
+        date: date || '',
+        completed: false
+    };
+    todos.push(newTodo);
+    reply.code(201).send(newTodo);
+});
+
+// PUT: Actualizar
+fastify.put('/api/todos/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const index = todos.findIndex(t => t.id === id);
+    if (index === -1) {
+        return reply.code(404).send({ error: 'Tarea no encontrada' });
+    }
+    todos[index] = { ...todos[index], ...request.body, id };
+    return todos[index];
+});
+
+// DELETE: Eliminar
+fastify.delete('/api/todos/:id', async (request, reply) => {
+    const id = parseInt(request.params.id);
+    const index = todos.findIndex(t => t.id === id);
+    if (index === -1) {
+        return reply.code(404).send({ error: 'Tarea no encontrada' });
+    }
+    todos.splice(index, 1);
+    reply.code(204).send();
 });
 
 const start = async () => {
@@ -170,49 +243,51 @@ const start = async () => {
 start();
 ```
 
-### 2.5 Backend Nivel 3: Persistencia Cloud y Arquitectura Service-Repository
+### 2.5 Backend Nivel 3: Patrón Service-Repository y MongoDB
 > [!NOTE]
-> **Incremento 2:** Fastify resolvió las rutas, pero fallan dos rubros: los apuntes se evaporan cuando se apaga la consola (memoria local) y la lógica de base de datos sigue combinada con la definición de la red. Transitaremos a N-Capas (Service-Repository) con MongoDB.
+> **El problema del Nivel 2:** Fastify organizó nuestras rutas, pero la lógica de las tareas sigue amontonada en el enrutamiento. Y mucho más grave: al reiniciar el servidor, se pierden todas las tareas porque viven temporalmente en la RAM. Implementaremos una base de datos real (MongoDB) y organizaremos el código en el patrón limpio (Service-Repository).
 
-1. Registrar perfil en [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register) disponiendo originando instancia "M0 Cluster".
-2. Dictaminar usuario (sin símbolos especiales) desde *Database Access*.
-3. Habilitar la directiva IP global en *Network Access* introduciendo `0.0.0.0/0`.
-4. Mediante apartado *Database* / *Connect* / *Drivers* Node, recoja la referencia *URI* resultante de enlaces.
+1. Registre una cuenta en [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register) y cree un cluster gratuito.
+2. Cree un usuario dentro del portal desde *Database Access*.
+3. Permita conexiones públicas en *Network Access* introduciendo `0.0.0.0/0`.
+4. En la sección *Connect* -> *Drivers* de Node.js, copie su código y conexión completa (URI).
 
-Dirigiéndose a base terminal (`todo-backend/`), descargar **mongoose** (conexión base DB) y **dotenv** (cifrador entorno variable):
+En la terminal del backend, instale `mongoose` (para interactuar con MongoDB) y `dotenv` (para cifrar la ruta de la contraseña):
 ```bash
 pnpm add mongoose dotenv
 ```
 
-Proteger y designar referenciados ocultando URI construyendo el fichero ciego `.env` en directorio primario:
+Cree y oculte el archivo nuevo `.env` en la raíz para guardar sus enlaces:
 ```env
-# Reemplazar usuario y contraseña. Eliminar caracteres < > paramétricos.
+# Reemplace el usuario y contraseña por los suyos
 MONGO_URI=mongodb+srv://<usuario>:<contraseña>@cluster0.abcde.mongodb.net/todoapp?retryWrites=true&w=majority
 ```
 
-Desplegar las carpetas distribuyendo la complejidad arquitectónica:
+Establezca los contenedores para organizar nuestro patrón en capas:
 ```bash
 mkdir src src/models src/repositories src/services src/controllers src/routes
 ```
 
-**`src/models/todo.model.js`** *(Schema Mongoose)*
+**`src/models/todo.model.js`** *(Estructura de la base de datos)*
 ```javascript
 const mongoose = require('mongoose');
+
 const TodoSchema = new mongoose.Schema({
     title: { type: String, required: true },
     description: { type: String, default: '' },
-    completed: { type: Boolean, default: false },
-    time: { type: String, default: '' }
+    date: { type: String, default: '' },
+    completed: { type: Boolean, default: false }
 }, { timestamps: true });
+
 module.exports = mongoose.model('Todo', TodoSchema);
 ```
 
-**`src/repositories/todo.repository.js`** *(Interacción Base de Datos Ciega)*
+**`src/repositories/todo.repository.js`** *(Consultas directas a la base de datos)*
 ```javascript
 const Todo = require('../models/todo.model');
+
 class TodoRepository {
     async findAll() { return await Todo.find(); }
-    async findById(id) { return await Todo.findById(id); }
     async create(data) { return await Todo.create(data); }
     async update(id, data) { return await Todo.findByIdAndUpdate(id, data, { new: true }); }
     async delete(id) { return await Todo.findByIdAndDelete(id); }
@@ -220,14 +295,14 @@ class TodoRepository {
 module.exports = new TodoRepository();
 ```
 
-**`src/services/todo.service.js`** *(Validaciones y Lógicas Estructurales)*
+**`src/services/todo.service.js`** *(Lógica de control)*
 ```javascript
 const todoRepository = require('../repositories/todo.repository');
+
 class TodoService {
     async getAllTodos() { return await todoRepository.findAll(); }
-    async getTodoById(id) { return await todoRepository.findById(id); }
     async createTodo(data) { 
-        if(!data.title) throw new Error("Parámetro Title requerido inexcusablemente");
+        if(!data.title) throw new Error("El título de la tarea es obligatorio");
         return await todoRepository.create(data); 
     }
     async updateTodo(id, data) { return await todoRepository.update(id, data); }
@@ -236,32 +311,35 @@ class TodoService {
 module.exports = new TodoService();
 ```
 
-**`src/controllers/todo.controller.js`** *(Recibe peticiones Fastify y emite devoluciones originarias al HTTP)*
+**`src/controllers/todo.controller.js`** *(Conexión y respuestas del internet)*
 ```javascript
 const todoService = require('../services/todo.service');
+
 class TodoController {
     async getAll(req, reply) { reply.send(await todoService.getAllTodos()); }
-    async getById(req, reply) { reply.send(await todoService.getTodoById(req.params.id)); }
     async create(req, reply) { reply.code(201).send(await todoService.createTodo(req.body)); }
     async update(req, reply) { reply.send(await todoService.updateTodo(req.params.id, req.body)); }
-    async delete(req, reply) { reply.send(await todoService.deleteTodo(req.params.id)); }
+    async delete(req, reply) {
+        await todoService.deleteTodo(req.params.id);
+        reply.code(204).send();
+    }
 }
 module.exports = new TodoController();
 ```
 
-**`src/routes/todo.routes.js`** *(Mapeos referenciando la API general a los recursos paramétricos)*
+**`src/routes/todo.routes.js`** *(Rutas web finales mapeadas al patrón)*
 ```javascript
 const todoController = require('../controllers/todo.controller');
+
 module.exports = async function (fastify, opts) {
     fastify.get('/', todoController.getAll);
-    fastify.get('/:id', todoController.getById);
     fastify.post('/', todoController.create);
     fastify.put('/:id', todoController.update);
     fastify.delete('/:id', todoController.delete);
 }
 ```
 
-Refactorizar y asimilar bases limpias en inicializador estricto **`server.js`** (seguimos omitiendo intencionalmente el origen CORS de red explícito):
+Refactorice su **`server.js`** final para integrar todas las capas con MongoDB:
 ```javascript
 require('dotenv').config();
 const Fastify = require('fastify');
@@ -269,10 +347,12 @@ const mongoose = require('mongoose');
 
 const fastify = Fastify({ logger: true });
 
+// Conexión a Base de Datos de MongoDB
 mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('Cluster Operativo: MongoDB Database Atlas Interconectada.'))
-  .catch(err => console.error('Origen falla DB:', err));
+  .then(() => console.log('Conexión exitosa a MongoDB Atlas'))
+  .catch(err => console.error('Error al conectar a BD:', err));
 
+// Registramos el archivo de rutas externalizado
 fastify.register(require('./src/routes/todo.routes'), { prefix: '/api/todos' });
 
 const start = async () => {
@@ -282,16 +362,16 @@ const start = async () => {
 start();
 ```
 
-Sancionar los códigos integrales omitiendo las cargas densas mediante exclusor `.gitignore`:
+Proteja su perfil asegurando no subir los secretos de variables utilizando su propio `.gitignore`:
 ```text
 node_modules/
 .env
 ```
 
-Mergeando base formal general remitiéndolo operativamente a las métricas del repositorio backend de GitHub:
+Suba los progresos integrados en la arquitectura central al repositorio:
 ```bash
 git add .
-git commit -m "feat: backend escalable evolucionado base de modelo N-Capas relacional"
+git commit -m "feat: migración a base de datos de mongo cloud y patron service-repository"
 git push origin develop
 git checkout main
 git merge develop
@@ -300,13 +380,25 @@ git push origin main
 
 ---
 
-## 3. Fase 2: Desarrollo Frontend (UI Maestro-Detalle) y Mitigación de CORS
+## 3. Fase 2: Despliegue del Backend (Render)
 
-Operaremos originando y encapsulando las mallas resolutivas en un depósito absolutamente desligado. 
+Haremos que la API permita consumir nuestra lista no solo en la red local sino en todo internet abierto.
 
-### 3.1 Repositorio Separado del Frontend Web
-1. Generar limitando desde la interfaz original su originando base de red en GitHub formato nuevo repositorios bajo dominio referencial: `todo-frontend`.
-2. Posicionar terminal bloque base exterior de `todo-backend`. Construyendo originariamente de carpetas base formativo aislando de versión a comandos:
+1. Ingrese a [Render.com](https://render.com) e inicie sesión usando GitHub.
+2. Cree un nuevo recurso llamado **Web Service**.
+3. Seleccione la lista que expone su repositorio de código `todo-backend`.
+4. Llene y cambie el valor en el bloque de `Build Command` asegurándolo hacia: `pnpm install`
+5. Llene y cambie el `Start Command` hacia la ejecución de su servidor: `node server.js`
+6. Baje en la configuración y busque el aparatado avanzado de variables nombradas **Environment Variables**. Agregue de forma correcta su variable `MONGO_URI` y pegue la misma ruta estricta que utiliza en su fichero dot local.
+7. Aplique el botón de generar red **Create Web Service**. Espere los progresos en pantalla y recoja al culminar la página segura general donde su backend responderá (ej: `https://todo-backend-abc.onrender.com`).
+
+---
+
+## 4. Fase 3: Desarrollo del Frontend y Mitigación de CORS
+
+### 4.1 Repositorio Separado del Frontend
+1. Entrando nuevamente localizados en su navegador normal entre a GitHub, presione **New Repository** llamándolo `todo-frontend`.
+2. Diríjase de forma local al directorio padre y cree y prepare la terminal correspondiente.
 
 ```bash
 mkdir todo-frontend
@@ -317,236 +409,205 @@ git remote add origin https://github.com/<TU_USUARIO>/todo-frontend.git
 git checkout -b develop
 ```
 
-### 3.2 UI Maestro-Detalle Vanilla Base
-Tendrá interfaz asimétrica, mostrando a lado base Listado rápido central a Detallados base originario operándolos asíncronamente con directivos `fetch`.
+### 4.2 Interfaz Maestro-Detalle y Lógica de Interacción
+Crearemos un diseño con dos paneles; el menú lateral (Maestro) servirá como lista base y el contenedor principal grande derecho (Detalle) nos visualizará y cambiará información si clickeamos la tarea correspondiente.
 
-Esbozar **`todo-frontend/index.html`**:
+**`index.html`**:
 ```html
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>To-Do Panel Maestro</title>
-    <link rel="stylesheet" href="style.css">
+    <title>To-Do App Frontend</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: sans-serif; display: flex; height: 100vh; background: #fafafa;}
+        .sidebar { width: 300px; background: #eee; padding: 20px; overflow-y: auto; border-right: 1px solid #ccc; }
+        .detail-view { flex: 1; padding: 40px; display: none; flex-direction: column; gap: 15px; }
+        .hidden { display: none !important; }
+        .task-item { padding: 10px; cursor: pointer; border-bottom: 1px solid #ddd; }
+        .task-item:hover { background: #ddd; }
+        .task-item.completed span { text-decoration: line-through; color: gray; }
+        input[type="text"], input[type="date"], textarea { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 10px; cursor: pointer; border: none; color: white; background: #007bff; border-radius: 4px; }
+        .btn-danger { background: #dc3545; }
+    </style>
 </head>
 <body>
-    <div class="app-layout">
-        <aside class="sidebar">
-            <div class="sidebar-header">
-                <h2>Directorio Integrados</h2>
-                <button onclick="createNewItem()" class="btn-primary">+</button>
-            </div>
-            <ul id="taskList"></ul>
-        </aside>
-        <main class="main-panel">
-            <div id="detailView" class="hidden">
-                <input type="hidden" id="taskId">
-                <input type="text" id="taskTitle" placeholder="Titular base limitando tarea..." class="title-input">
-                <textarea id="taskDesc" placeholder="Especificaciones extra directrices..."></textarea>
-                <div class="meta-inputs">
-                    <label>Hora pautada: <input type="time" id="taskTime"></label>
-                    <label>Estatus local: <input type="checkbox" id="taskCompleted"> Cerrado</label>
-                </div>
-                <div class="actions">
-                    <button onclick="saveTask()" class="btn-success">Guardar Ajustes Data</button>
-                    <button onclick="deleteCurrentTask()" class="btn-danger">Destituir</button>
-                </div>
-            </div>
-            <div id="emptyView">
-                <p>Presione indicador izquierdo o accione de componente resolutivos cruzando para nuevas asimiladoras operantes formativas tareas originarias.</p>
-            </div>
-        </main>
+    <div class="sidebar">
+        <h2 style="margin-bottom: 15px;">Mis Tareas <button onclick="nuevaTarea()" style="float: right;">+</button></h2>
+        <div id="listaTareas"></div>
     </div>
+    <div class="detail-view" id="panelDetalle">
+        <input type="hidden" id="taskId">
+        <label>Título: <input type="text" id="taskTitle"></label>
+        <label>Descripción: <textarea id="taskDesc"></textarea></label>
+        <label>Fecha Límite: <input type="date" id="taskDate"></label>
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+            <input type="checkbox" id="taskCompleted"> Tarea Completada
+        </label>
+        <div style="margin-top: 20px;">
+            <button onclick="guardarTarea()">Guardar Cambios</button>
+            <button class="btn-danger" onclick="eliminarTarea()">Eliminar</button>
+        </div>
+    </div>
+    <div style="flex:1; display:flex; align-items:center; justify-content:center; color: #666;" id="mensajeVacio">
+        Selecciona una tarea de la lista lateral o crea una nueva.
+    </div>
+
     <script src="app.js"></script>
 </body>
 </html>
 ```
 
-Ensamblar grilla formativos en **`todo-frontend/style.css`**:
-```css
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: sans-serif; background-color: #1e1e2e; color: #cdd6f4; height: 100vh; display: flex; }
-.app-layout { display: flex; width: 100%; height: 100%; }
-.sidebar { width: 300px; background: #181825; border-right: 1px solid #313244; display: flex; flex-direction: column; }
-.sidebar-header { padding: 20px; display: flex; justify-content: space-between; border-bottom: 1px solid #313244; }
-#taskList { list-style: none; overflow-y: auto; flex: 1; }
-#taskList li { padding: 15px; cursor: pointer; border-bottom: 1px solid #313244; display: flex; gap: 10px; }
-#taskList li:hover { background: #313244; }
-#taskList li.completed span { text-decoration: line-through; color: #6c7086; }
-.main-panel { flex: 1; background: #1e1e2e; padding: 40px; display: flex; }
-.hidden { display: none !important; }
-#emptyView { display: flex; width: 100%; justify-content: center; align-items: center; }
-#detailView { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 800px; }
-.title-input { font-size: 24px; background: transparent; color: white; border: none; border-bottom: 2px solid #585b70; padding: 5px; }
-textarea { height: 150px; background: #181825; color: #fff; padding: 15px; resize: none; }
-button { padding: 8px 15px; border: none; border-radius: 5px; cursor: pointer; }
-.btn-primary { background: #89b4fa; } .btn-success { background: #a6e3a1; } .btn-danger { background: #f38ba8; }
-```
-
-Acoplar lógicas de asincronía puramente frontal directrices conectivas a puertos remotos locales en **`todo-frontend/app.js`**:
+**`app.js`**:
 ```javascript
-const API_URL = 'http://localhost:3000/api/todos';
+// Aún no lo enlazaremos en la nube, experimentaremos una falla común apuntando erróneamente de forma externa
+const API_URL = 'https://todo-backend-abc.onrender.com/api/todos';
 
 let currentTodos = [];
-let focusId = null;
+let selectedId = null;
 
-async function loadTasks() {
+async function cargarTareas() {
     try {
-        const res = await fetch(API_URL);
-        currentTodos = await res.json();
-        renderSidebar();
-    } catch (err) { console.error("Interrupción: Backend local en red se encuentra inaccesible, cruzado o limitativo apagado base general."); }
+        const respuesta = await fetch(API_URL);
+        currentTodos = await respuesta.json();
+        renderizarLista();
+    } catch (e) {
+        console.error("Fallo general conectando con el backend externo:", e);
+    }
 }
 
-function renderSidebar() {
-    const list = document.getElementById('taskList');
-    list.innerHTML = '';
-    currentTodos.forEach(task => {
-        const li = document.createElement('li');
-        const id = task._id || task.id;
-        if (task.completed) li.classList.add('completed');
-        li.innerHTML = `<input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleStatus('${id}', this.checked)">
-                        <span>${task.title || 'S/A'}</span>`;
-        li.addEventListener('click', (e) => { if(e.target.tagName !== 'INPUT') loadDetail(id); });
-        list.appendChild(li);
+function renderizarLista() {
+    const contenedor = document.getElementById('listaTareas');
+    contenedor.innerHTML = '';
+    
+    currentTodos.forEach(tarea => {
+        const id = tarea._id; // MongoDB usa _id
+        const div = document.createElement('div');
+        div.className = `task-item ${tarea.completed ? 'completed' : ''}`;
+        div.innerHTML = `
+            <input type="checkbox" ${tarea.completed ? 'checked' : ''} onclick="cambiarEstado(event, '${id}')">
+            <span>${tarea.title}</span>
+        `;
+        div.onclick = () => mostrarDetalle(id);
+        contenedor.appendChild(div);
     });
 }
 
-function loadDetail(id) {
-    const task = currentTodos.find(t => (t._id || t.id) == id);
-    if (!task) return;
-    focusId = id;
+function mostrarDetalle(id) {
+    const tarea = currentTodos.find(t => t._id === id);
+    if(!tarea) return;
+
+    selectedId = id;
     document.getElementById('taskId').value = id;
-    document.getElementById('taskTitle').value = task.title;
-    document.getElementById('taskDesc').value = task.description || '';
-    document.getElementById('taskTime').value = task.time || '';
-    document.getElementById('taskCompleted').checked = task.completed;
-    document.getElementById('emptyView').classList.add('hidden');
-    document.getElementById('detailView').classList.remove('hidden');
+    document.getElementById('taskTitle').value = tarea.title;
+    document.getElementById('taskDesc').value = tarea.description || '';
+    document.getElementById('taskDate').value = tarea.date || '';
+    document.getElementById('taskCompleted').checked = tarea.completed;
+
+    document.getElementById('mensajeVacio').classList.add('hidden');
+    document.getElementById('panelDetalle').style.display = 'flex';
 }
 
-function createNewItem() {
-    focusId = null;
+function nuevaTarea() {
+    selectedId = null;
     document.getElementById('taskId').value = '';
     document.getElementById('taskTitle').value = '';
     document.getElementById('taskDesc').value = '';
-    document.getElementById('taskTime').value = '';
+    document.getElementById('taskDate').value = '';
     document.getElementById('taskCompleted').checked = false;
-    document.getElementById('emptyView').classList.add('hidden');
-    document.getElementById('detailView').classList.remove('hidden');
+
+    document.getElementById('mensajeVacio').classList.add('hidden');
+    document.getElementById('panelDetalle').style.display = 'flex';
 }
 
-async function saveTask() {
-    const payload = {
+async function guardarTarea() {
+    const datos = {
         title: document.getElementById('taskTitle').value,
         description: document.getElementById('taskDesc').value,
-        time: document.getElementById('taskTime').value,
-        completed: document.getElementById('taskCompleted').checked
+        date: document.getElementById('taskDate').value,
+        completed: document.getElementById('taskCompleted').checked,
     };
-    const method = focusId ? 'PUT' : 'POST';
-    const endpoint = focusId ? `${API_URL}/${focusId}` : API_URL;
-    await fetch(endpoint, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    await loadTasks();
+
+    const method = selectedId ? 'PUT' : 'POST';
+    const url = selectedId ? `${API_URL}/${selectedId}` : API_URL;
+
+    await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(datos)
+    });
+    
+    cargarTareas();
 }
 
-async function toggleStatus(id, state) {
-    const task = currentTodos.find(t => (t._id || t.id) == id);
-    await fetch(`${API_URL}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...task, completed: state }) });
-    if (focusId == id) document.getElementById('taskCompleted').checked = state;
-    loadTasks();
+async function cambiarEstado(evento, id) {
+    evento.stopPropagation();
+    const tarea = currentTodos.find(t => t._id === id);
+    await fetch(`${API_URL}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...tarea, completed: !tarea.completed })
+    });
+    cargarTareas();
 }
 
-async function deleteCurrentTask() {
-    if (!focusId) return;
-    await fetch(`${API_URL}/${focusId}`, { method: 'DELETE' });
-    document.getElementById('emptyView').classList.remove('hidden');
-    document.getElementById('detailView').classList.add('hidden');
-    focusId = null;
-    loadTasks();
+async function eliminarTarea() {
+    if(!selectedId) return;
+    await fetch(`${API_URL}/${selectedId}`, { method: 'DELETE' });
+    
+    document.getElementById('mensajeVacio').classList.remove('hidden');
+    document.getElementById('panelDetalle').style.display = 'none';
+    cargarTareas();
 }
-loadTasks();
+
+cargarTareas();
 ```
 
-### 3.3 Problema de Pruebas Cruzadas Locales (Diagnóstico e Intervención CORS)
-Para renderizar y experimentar el frontend local originario generará limitando temporal en terminal cruzando la aplicación estática nativa:
+### 4.3 Visualización del Bloqueo CORS y su Explicación Práctica
+Si abrimos nuestra página de forma estática pura levantando el servicio de carpetas visual general:
 ```bash
-pnpm dlx serve
+npx serve
 ```
-El usuario operará referenciando su explorador Chrome de base originando sobre las direcciones locales indicadas en la consola formativa (ej. `http://localhost:5000`).
-> [!WARNING]
-> Resultante Falla Crítica de **CORS**: Notará una página web visual abierta con una interfaz completa operante, más nunca extrae tareas procedentes operando sobre MongoDB Atlas. Replicando accesos en menú base opciones teclado (`F12`) acudiendo sobre la **Console** verificará que las solicitudes están vetadas (Protocolo de base Cross-Origin Resource Sharing). El local frontend desde puerto originante operando a variables originarias cruzadas del backend estricto sin permiso le bloqueó.
+Y visualizando desde `http://localhost:3000` (o el puerto emitido por serve).
 
-**Solución aplicable al Backend**:
-Debe revertir a terminal directrices retornando transitorio orientando al proyecto de base asimilada origen en `todo-backend`. Detener local transitorio con `Ctrl + C`. A consecuencia de base fallida local, incorpore dependencias directrices formal base: `@fastify/cors`:
+> [!WARNING]
+> **El problema del CORS**: Al abrir su página notará algo raro... se encuentra vacía pero su terminal le dice que funciona directo. Si aprieta **F12** y revisa la pestaña **Console**, verá en rojo un gigantesco error indicando la violación general del **CORS Policy**. 
+> Esto significa que su página abierta en Localhost le ha exigido de forma cruzada información hacia el servidor en línea alojado por [Render.com], y el servidor no posee un identificador de permiso aceptando ser consultado de forma universal.
+
+**La corrección universal en API del Backend**:
+Apele a devolverse y trabajar rápidamente en la sub-carpeta o el visual studio asimilado de su backend (`todo-backend`). Allí va a bajar y apagar su terminal. Instale de la librería propia del framework el conector universal libre de problemas:
 ```bash
 pnpm add @fastify/cors
 ```
 
-Acuda abriéndole opciones asimiladoras en archivo central `todo-backend/server.js`:
-
+Abra el `todo-backend/server.js` habilitando universalmente de forma global su registro de API sin restricciones locales para permitir todas las IPs u orígenes.
 ```javascript
-require('dotenv').config();
 const Fastify = require('fastify');
+const cors = require('@fastify/cors'); // Se incluye la dependencia general
 const mongoose = require('mongoose');
 
-// Anexo Originario: Agregado cors de Fastify originario resolutivo
-const cors = require('@fastify/cors');
 const fastify = Fastify({ logger: true });
 
-// Dictaminar permeabilidad cruzando fronteras paramétricas a resolutorios originario web integrando accesos (CORS originando a all `*` global base)
+// Validamos el registro para evitar las fallas del frontend bloqueado
 fastify.register(cors, { origin: '*' });
 
-mongoose.connect(process.env.MONGO_URI)
-//  ...resto intactas implementaciones a base asimilada.
+// Mismo Código restante de conexión Mongo que ya existía (omitido para brevedad) ...
 ```
 
-Reinicialice el logístico local asimilando el `node server.js` al Backend general. Al regresar actualizando paramétrico limitativo navegadores, resultará **extirpado de forma efectiva los coros operando visualizando listados plenos maestro y editando orígenes reales** procedentes al sistema cruzado.
-
-Terminado limitante de reparaciones someta y mande variables enviándolas originariamente resueltas sobre orígenes:
-```bash
-git add .
-git commit -m "fix: originación y configurada de permisos CORS habilitando acceso frontend local frontal directo resolvido"
-git push origin develop
-git checkout main
-git merge develop
-git push origin main
-```
-
-Cierre procediendo a documentar base de flujos terminados en la limitante front end separada devolviendo y cerrando consola en orientaciones Git a `todo-frontend`:
-```bash
-cd ../todo-frontend
-git add .
-git commit -m "feat: interfaz maestro detalle asimilada operante resolviendo operaciones transversales"
-git push origin develop
-git checkout main
-git merge develop
-git push origin main
-```
+Suba estos cambios (con `git add` y el combo regular) hasta actualizar a github. Render tardará escasos minutos en notar los cambios, compilar, y reestablecer su nodo con las correcciones web puestas. Regrese a su Frontend local y maravíllese comprobando cómo su listado ha emergido. Realice `commit` de su trabajo frontal concluido en su propio entorno a la web GitHub.
 
 ---
 
-## 4. Fase 3: Despliegue a Producción (Render)
+## 5. Fase 4: Despliegue del Frontend (Aplicación Concluida)
+Finalizaremos nuestra labor brindándole acceso estático gratuito de la web de su front visual.
 
-Habiendo validado interactuando de forma frontal y posterior por cruzados formales al nivel de Main paramétrico final, proceder publicar a nubes de Render.
+1. Regrese dentro de Render hacia el Dashboard superior.
+2. Agregue uno nuevo basando en el concepto web de **Static Site**.
+3. Seleccione el recurso público de `todo-frontend`.
+4. Encuentre un campo configurativo llamado explícitamente `Publish Directory` y cambie el valor asignándole únicamente un punto `.` a la cadena de valores. (Esto representa que lea su fichero html directamente de la base inicial superior.)
+5. Active el render presionando **Create Static Site**.
 
-### 4.1 Despliegue del Web Service (Servidor Backend Base)
-1. Efectúese por la terminal base autentificación corporativa empleando formativos GitHub integrando al alojador logístico: [Render.com](https://render.com).
-2. Seleccionar opción de constructores formativo tipo **Web Service**.
-3. Seleccionando de directrices integradoras su repositorio externo GitHub base `todo-backend`.
-4. Defina estrictamente orientando el parámetro limitante a `Build Command` bajo texto formativo exactos a: `pnpm install`
-5. Estableciendo como orden generativa o encendido de servicio base (`Start Command` originario formativo): `node server.js`
-6. Originando en cuadro de configuraciones o bloque `Environment Variables` inyectando originario resolutivo al string que reemplaza archivo excluyendo dot enviroment aportando origen campo nombrándole `MONGO_URI` aportándole el texto general completo al Mongo Atlas de su enlace URI formato base Nube operante.
-7. Pulsar base al activador de terminal web publicador originaria forma **Create**. Adquiera de espera origen entregable la formalización DNS referida a nivel URL (ej: `https://todo-backend-abc.onrender.com`).
-
-### 4.2 Static Site Deployment (Cliente Frontend Público General)
-1. Efectúese parametrizaciones reajustando un código originario dentro a ficheros del frontend eliminándole limitativas base cerradas locales reemplazándolo al recién arrojado URL. En la referida `todo-frontend/app.js`:
-```javascript
-// La resolución paramétrica u originaria base se inhiben y extraen: const API_URL = 'http://localhost:3000/api/todos';
-const API_URL = 'https://todo-backend-abc.onrender.com/api/todos'; // Cloud pública final originando resoluciones web paramétricas universales
-```
-2. Realice un confirmante commit rápido y originando mandando variables (`git add .`, referenciado de `git commit -m "chore: apunte URL produccion"`, y remitir `git push origin main`)
-3. Regresar sobre la Dashboard cruzando y construyendo desplegadas general base publicadoras de opciones en formativo originarios de: **Static Site**.
-4. Interconectar al orientados formato referiendo en general a lista repositorio única excluyente `todo-frontend`.
-5. Estructurar formativamente la originaria asimilada por `Publish Directory` excluyéndolo configurándola referiendo con origen exclusión originado en un punto: ".". (Le exige sólo leer variables formativas en el html base asimilado).
-6. Origine su cierre a formato constructor presionando botón referencial general completando a nubes asimilando sus flujos de Full Stack determinista. Tarea cumplimentada.
+Felicitaciones, luego de las fases, tiene alojado públicamente de un lado su componente front web y de otro lado su persistencia lógica asimilada operando y leyendo de MongoDB sin intermitencias.
