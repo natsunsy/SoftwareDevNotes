@@ -71,8 +71,21 @@ git config --global user.email "su_correo_de_github@ejemplo.com"
 mkdir todo-backend
 cd todo-backend
 git init
-git branch -M main
 git remote add origin https://github.com/<TU_USUARIO>/todo-backend.git
+```
+
+3. Cree un archivo README.md.
+4. Proteja su perfil asegurando no subir los secretos de variables utilizando su propio `.gitignore`:
+
+```text
+node_modules/
+.env
+```
+5. Agregue los cambios y cree una nueva rama para features en desarrollo.
+
+```bash
+git add .
+git commit -m "docs: Agregar README"
 git checkout -b develop
 ```
 
@@ -198,6 +211,12 @@ Abra la terminal e inicie servidor mediante el comando `node server.js`. Ya que 
    curl -X DELETE http://localhost:3000/api/todos/1
    ```
 
+Tras completar sus pruebas cURL/Postman, asegure este primer incremento constructivo en Git:
+```bash
+git add .
+git commit -m "feat: crud inicial en servidor http nativo usando memoria local"
+```
+
 ### 2.4 Backend Nivel 2: Refactorización a Framework (Fastify)
 > [!NOTE]
 > **El problema del Nivel 1:** El código nativo nos obliga a hacer validaciones manuales de rutas complejas mediante expresiones regulares (`match`) y procesar la información JSON en partes que van siendo concatenadas a la memoria. Para simplificar radicalmente el CRUD y mejorar la legibilidad, utilizaremos un entorno web más amigable como **Fastify**.
@@ -261,13 +280,19 @@ const start = async () => {
 start();
 ```
 
+Guarde la validación de este nivel intermedio refactorizado en su bitácora de Git:
+```bash
+git add .
+git commit -m "refactor: migración completa de http nativo hacia Fastify"
+```
+
 ### 2.5 Backend Nivel 3: Patrón Service-Repository y MongoDB
 > [!NOTE]
 > **El problema del Nivel 2:** Fastify organizó nuestras rutas, pero la lógica de las tareas sigue amontonada en el enrutamiento. Y mucho más grave: al reiniciar el servidor, se pierden todas las tareas porque viven temporalmente en la RAM. Implementaremos una base de datos real (MongoDB) y organizaremos el código en el patrón limpio (Service-Repository).
 
 1. Registre una cuenta en [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register) y cree un cluster gratuito.
-2. Cree un usuario dentro del portal desde *Database Access*.
-3. Permita conexiones públicas en *Network Access* introduciendo `0.0.0.0/0`.
+2. Cree un usuario y password dentro del portal desde *Security > Security Quickstart*.
+3. Permita conexiones públicas introduciendo `0.0.0.0/0` *localhost*.
 4. En la sección *Connect* -> *Drivers* de Node.js, copie su código y conexión completa (URI).
 
 En la terminal del backend, instale `mongoose` (para interactuar con MongoDB) y `dotenv` (para cifrar la ruta de la contraseña):
@@ -410,7 +435,7 @@ git push origin main
 
 ## 3. Fase 2: Despliegue del Backend (Render)
 
-Haremos que la API permita consumir nuestra lista no solo en la red local sino en todo internet abierto.
+Habilitaremos el acceso público a la API para que pueda ser consumida desde cualquier red externa, no solo de forma local.
 
 1. Ingrese a [Render.com](https://render.com) e inicie sesión usando GitHub.
 2. Cree un nuevo recurso llamado **Web Service**.
@@ -465,10 +490,10 @@ Crearemos un diseño con dos paneles; el menú lateral (Maestro) servirá como l
 </head>
 <body>
     <div class="sidebar">
-        <h2 style="margin-bottom: 15px;">Mis Tareas <button onclick="nuevaTarea()" style="float: right;">+</button></h2>
-        <div id="listaTareas"></div>
+        <h2 style="margin-bottom: 15px;">Mis Tareas <button onclick="createNewTask()" style="float: right;">+</button></h2>
+        <div id="taskList"></div>
     </div>
-    <div class="detail-view" id="panelDetalle">
+    <div class="detail-view" id="detailPanel">
         <input type="hidden" id="taskId">
         <label>Título: <input type="text" id="taskTitle"></label>
         <label>Descripción: <textarea id="taskDesc"></textarea></label>
@@ -477,11 +502,11 @@ Crearemos un diseño con dos paneles; el menú lateral (Maestro) servirá como l
             <input type="checkbox" id="taskCompleted"> Tarea Completada
         </label>
         <div style="margin-top: 20px;">
-            <button onclick="guardarTarea()">Guardar Cambios</button>
-            <button class="btn-danger" onclick="eliminarTarea()">Eliminar</button>
+            <button onclick="saveTask()">Guardar Cambios</button>
+            <button class="btn-danger" onclick="deleteTask()">Eliminar</button>
         </div>
     </div>
-    <div style="flex:1; display:flex; align-items:center; justify-content:center; color: #666;" id="mensajeVacio">
+    <div style="flex:1; display:flex; align-items:center; justify-content:center; color: #666;" id="emptyMessage">
         Selecciona una tarea de la lista lateral o crea una nueva.
     </div>
 
@@ -498,49 +523,49 @@ const API_URL = 'https://todo-backend-abc.onrender.com/api/todos';
 let currentTodos = [];
 let selectedId = null;
 
-async function cargarTareas() {
+async function loadTasks() {
     try {
-        const respuesta = await fetch(API_URL);
-        currentTodos = await respuesta.json();
-        renderizarLista();
-    } catch (e) {
-        console.error("Fallo general conectando con el backend externo:", e);
+        const response = await fetch(API_URL);
+        currentTodos = await response.json();
+        renderTaskList();
+    } catch (error) {
+        console.error("Fallo general conectando con el backend externo:", error);
     }
 }
 
-function renderizarLista() {
-    const contenedor = document.getElementById('listaTareas');
-    contenedor.innerHTML = '';
+function renderTaskList() {
+    const container = document.getElementById('taskList');
+    container.innerHTML = '';
     
-    currentTodos.forEach(tarea => {
-        const id = tarea._id; // MongoDB usa _id
+    currentTodos.forEach(task => {
+        const id = task._id; // MongoDB usa _id
         const div = document.createElement('div');
-        div.className = `task-item ${tarea.completed ? 'completed' : ''}`;
+        div.className = `task-item ${task.completed ? 'completed' : ''}`;
         div.innerHTML = `
-            <input type="checkbox" ${tarea.completed ? 'checked' : ''} onclick="cambiarEstado(event, '${id}')">
-            <span>${tarea.title}</span>
+            <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleStatus(event, '${id}')">
+            <span>${task.title}</span>
         `;
-        div.onclick = () => mostrarDetalle(id);
-        contenedor.appendChild(div);
+        div.onclick = () => showDetail(id);
+        container.appendChild(div);
     });
 }
 
-function mostrarDetalle(id) {
-    const tarea = currentTodos.find(t => t._id === id);
-    if(!tarea) return;
+function showDetail(id) {
+    const task = currentTodos.find(t => t._id === id);
+    if(!task) return;
 
     selectedId = id;
     document.getElementById('taskId').value = id;
-    document.getElementById('taskTitle').value = tarea.title;
-    document.getElementById('taskDesc').value = tarea.description || '';
-    document.getElementById('taskDate').value = tarea.date || '';
-    document.getElementById('taskCompleted').checked = tarea.completed;
+    document.getElementById('taskTitle').value = task.title;
+    document.getElementById('taskDesc').value = task.description || '';
+    document.getElementById('taskDate').value = task.date || '';
+    document.getElementById('taskCompleted').checked = task.completed;
 
-    document.getElementById('mensajeVacio').classList.add('hidden');
-    document.getElementById('panelDetalle').style.display = 'flex';
+    document.getElementById('emptyMessage').classList.add('hidden');
+    document.getElementById('detailPanel').style.display = 'flex';
 }
 
-function nuevaTarea() {
+function createNewTask() {
     selectedId = null;
     document.getElementById('taskId').value = '';
     document.getElementById('taskTitle').value = '';
@@ -548,12 +573,12 @@ function nuevaTarea() {
     document.getElementById('taskDate').value = '';
     document.getElementById('taskCompleted').checked = false;
 
-    document.getElementById('mensajeVacio').classList.add('hidden');
-    document.getElementById('panelDetalle').style.display = 'flex';
+    document.getElementById('emptyMessage').classList.add('hidden');
+    document.getElementById('detailPanel').style.display = 'flex';
 }
 
-async function guardarTarea() {
-    const datos = {
+async function saveTask() {
+    const data = {
         title: document.getElementById('taskTitle').value,
         description: document.getElementById('taskDesc').value,
         date: document.getElementById('taskDate').value,
@@ -566,33 +591,33 @@ async function guardarTarea() {
     await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(datos)
+        body: JSON.stringify(data)
     });
     
-    cargarTareas();
+    loadTasks();
 }
 
-async function cambiarEstado(evento, id) {
-    evento.stopPropagation();
-    const tarea = currentTodos.find(t => t._id === id);
+async function toggleStatus(event, id) {
+    event.stopPropagation();
+    const task = currentTodos.find(t => t._id === id);
     await fetch(`${API_URL}/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...tarea, completed: !tarea.completed })
+        body: JSON.stringify({ ...task, completed: !task.completed })
     });
-    cargarTareas();
+    loadTasks();
 }
 
-async function eliminarTarea() {
+async function deleteTask() {
     if(!selectedId) return;
     await fetch(`${API_URL}/${selectedId}`, { method: 'DELETE' });
     
-    document.getElementById('mensajeVacio').classList.remove('hidden');
-    document.getElementById('panelDetalle').style.display = 'none';
-    cargarTareas();
+    document.getElementById('emptyMessage').classList.remove('hidden');
+    document.getElementById('detailPanel').style.display = 'none';
+    loadTasks();
 }
 
-cargarTareas();
+loadTasks();
 ```
 
 ### 4.3 Visualización del Bloqueo CORS y su Explicación Práctica
@@ -630,7 +655,7 @@ const mongoose = require('mongoose');
 const fastify = Fastify({ logger: true });
 
 // Validamos el registro para evitar la violación en el frontend
-fastify.register(cors, { origin: '*' });
+fastify.register(cors, { origin: '*', methods: '*' });
 
 // Mismo Código de conexión Mongo que ya existía ...
 ```
@@ -672,12 +697,28 @@ git push origin main
 ---
 
 ## 5. Fase 4: Despliegue del Frontend (Aplicación Concluida)
-Finalizaremos nuestra labor brindándole acceso estático gratuito de la web de su front visual.
+Finalizaremos nuestra labor brindándole acceso estático gratuito a la web de su visual frontal.
 
+### 5.1 Enlace a la Nube (Producción)
+Antes de enviar el Frontend a Render, debemos indicarle que deje de apuntar al backend de pruebas de cruzadas erróneas y comience a conectarse definitivamente a la API pública que construimos en la Fase 2.
+
+1. Abra su archivo `todo-frontend/app.js` y reemplace el valor de la constante `API_URL` con el enlace originado por el backend de Render.
+```javascript
+// Reemplazamos la ruta estática temporal fallida por la definitiva
+const API_URL = 'https://todo-backend-abc.onrender.com/api/todos'; // URL de nuestra API pública en la nube
+```
+2. Guarde el archivo y aplique la adaptación a su rama principal para ser ingerido por Render:
+```bash
+git add .
+git commit -m "chore: apuntar la API_URL a producción"
+git push origin main
+```
+
+### 5.2 Publicación como Static Site
 1. Regrese dentro de Render hacia el Dashboard superior.
-2. Agregue uno nuevo basando en el concepto web de **Static Site**.
-3. Seleccione el recurso público de `todo-frontend`.
-4. Encuentre un campo configurativo llamado explícitamente `Publish Directory` y cambie el valor asignándole únicamente un punto `.` a la cadena de valores. (Esto representa que lea su fichero html directamente de la base inicial superior.)
-5. Active el render presionando **Create Static Site**.
+2. Agregue un nuevo servicio seleccionando el concepto de **Static Site**.
+3. Seleccione el recurso público de su proyecto `todo-frontend`.
+4. Encuentre el campo configurativo llamado explícitamente `Publish Directory` y cambie el valor asignándole únicamente un punto `.` a la caja de texto. (Esto indica que lea su fichero `index.html` directamente de la raíz.)
+5. Active el paso publicador presionando **Create Static Site**.
 
 Felicitaciones, luego de las fases, tiene alojado públicamente de un lado su componente front web y de otro lado su persistencia lógica asimilada operando y leyendo de MongoDB sin intermitencias.
