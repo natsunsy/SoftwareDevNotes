@@ -720,3 +720,5 @@ module.exports = File;
 ---
 
 *El patrón Composite es una de las bases de las arquitecturas de componentes modernas. Su combinación con el patrón Decorator permite construir sistemas altamente flexibles donde las responsabilidades se añaden y componen dinámicamente.*
+
+[Volver](/README.md)

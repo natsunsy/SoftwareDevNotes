@@ -554,3 +554,5 @@ module.exports = User;
 ---
 
 *El patrón Proxy demuestra que "no todo lo que parece un pato y grazna como un pato es necesariamente un pato" — a veces es un proxy que decide si, cuándo y cómo delegar al pato real.*
+
+[Volver](/README.md)

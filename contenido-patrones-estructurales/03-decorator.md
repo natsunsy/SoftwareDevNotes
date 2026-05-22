@@ -705,3 +705,5 @@ class PlainText extends Text {
 ---
 
 *El patrón Decorator demuestra que la composición dinámica puede ser más flexible y mantenible que la herencia estática, especialmente cuando las combinaciones de comportamientos son numerosas e impredecibles.*
+
+[Volver](/README.md)

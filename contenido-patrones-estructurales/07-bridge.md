@@ -624,3 +624,5 @@ module.exports = Shape;
 ---
 
 *El patrón Bridge cierra la serie de patrones estructurales resolviendo el problema de la explosión combinatoria mediante composición estratégica. Es frecuentemente malinterpretado como Adapter, pero su propósito preventivo y su enfoque en dos dimensiones de variación lo distinguen claramente.*
+
+[Volver](/README.md)

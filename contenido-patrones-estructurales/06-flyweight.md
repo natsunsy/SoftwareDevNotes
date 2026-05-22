@@ -671,3 +671,5 @@ module.exports = ConcreteCharacter;
 ---
 
 *El patrón Flyweight es fundamental en aplicaciones con restricciones de memoria y gráficos, como motores de videojuegos, editores de texto y simulaciones a gran escala. Su correcta implementación puede significar la diferencia entre una aplicación que escala y una que colapsa por falta de recursos.*
+
+[Volver](/README.md)

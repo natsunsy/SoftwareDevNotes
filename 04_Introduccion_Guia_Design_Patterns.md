@@ -42,4 +42,4 @@ Se recomienda leer primero la sección teórica del patrón, luego estudiar el c
 
 ---
 
-*Esta sección introductoria establece las bases conceptuales necesarias para abordar el estudio de cada patrón. La terminología técnica se mantiene en inglés por ser el estándar en la industria.*
+[Volver](/README.md)

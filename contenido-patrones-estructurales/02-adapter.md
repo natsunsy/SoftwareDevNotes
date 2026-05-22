@@ -837,3 +837,5 @@ module.exports = OldPaymentSystem;
 ---
 
 *El patron Adapter es uno de los patrones mas utilizados en la practica, especialmente en integracion de sistemas legados y consumo de APIs externas. Su simplicidad lo convierte en una herramienta indispensable en el arsenal de cualquier desarrollador.*
+
+[Volver](/README.md)

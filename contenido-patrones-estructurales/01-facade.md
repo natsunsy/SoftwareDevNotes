@@ -404,3 +404,5 @@ class HardDrive {
 ---
 
 *El patrón Facade es frecuentemente la puerta de entrada al estudio de patrones estructurales por su simplicidad conceptual y su amplia aplicabilidad en sistemas reales.*
+
+[Volver](/README.md)
